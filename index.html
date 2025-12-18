@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Catapulta de Gatos Pro - Ultra Edition</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Bungee&family=Outfit:wght@400;700;900&display=swap');
+
+        :root {
+            --primary: #FF8E3C;
+            --secondary: #2CB67D;
+            --bg: #EFF0F3;
+            --headline: #0D0D0D;
+        }
+
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Outfit', sans-serif;
+            background-color: var(--bg);
+            color: var(--headline);
+            user-select: none;
+        }
+
+        h1, h2, .font-bungee {
+            font-family: 'Bungee', cursive;
+        }
+
+        #game-wrapper {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            background: linear-gradient(180deg, #4da0ff 0%, #93C5FD 100%);
+        }
+
+        canvas {
+            display: block;
+            touch-action: none;
+        }
+
+        .ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+
+        .interactable {
+            pointer-events: auto;
+        }
+
+        .glass {
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(12px);
+            border: 2px solid rgba(255, 255, 255, 0.4);
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+            border-radius: 24px;
+        }
+
+        .btn-main {
+            background: var(--primary);
+            color: white;
+            padding: 12px 24px;
+            border-radius: 16px;
+            border-bottom: 6px solid #D96F26;
+            transition: all 0.1s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            font-weight: 900;
+        }
+
+        .btn-main:active {
+            transform: translateY(4px);
+            border-bottom-width: 2px;
+        }
+
+        .btn-main:disabled {
+            filter: grayscale(1);
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .shop-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 16px;
+        }
+
+        .item-card {
+            background: white;
+            padding: 20px;
+            border-radius: 20px;
+            border: 2px solid #E5E7EB;
+            transition: border-color 0.2s;
+        }
+
+        .item-card:hover {
+            border-color: var(--primary);
+        }
+
+        #speedometer {
+            position: absolute;
+            bottom: 30px;
+            right: 30px;
+            width: 120px;
+            height: 120px;
+            border-radius: 50%;
+            background: rgba(0,0,0,0.3);
+            border: 4px solid white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: 900;
+            flex-direction: column;
+            z-index: 10;
+        }
+
+        @keyframes bounce-slow {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-10px); }
+        }
+        .animate-bounce-slow { animation: bounce-slow 2s infinite ease-in-out; }
+    </style>
+</head>
+<body>
+
+<div id="game-wrapper">
+    <canvas id="canvas"></canvas>
+
+    <!-- HUD Superior -->
+    <div class="ui-layer p-6 flex justify-between items-start">
+        <div class="glass p-4 interactable flex flex-col gap-2 min-w-[220px]">
+            <div class="flex items-center justify-between">
+                <span class="text-sm font-bold text-gray-500 uppercase tracking-tighter">💰 CatCoins</span>
+                <span id="cat-coins" class="text-2xl font-black text-orange-500">0</span>
+            </div>
+            <div class="flex items-center justify-between">
+                <span class="text-sm font-bold text-gray-500 uppercase tracking-tighter">📏 Distância</span>
+                <span id="dist" class="text-xl font-bold text-blue-600">0m</span>
+            </div>
+            <div class="w-full bg-gray-200 h-2 rounded-full overflow-hidden">
+                <div id="record-progress" class="bg-blue-400 h-full transition-all duration-300" style="width: 0%"></div>
+            </div>
+            <span class="text-[10px] font-bold text-gray-400 uppercase tracking-widest text-right">Recorde: <span id="best-dist">0</span>m</span>
+        </div>
+
+        <div class="flex gap-3 interactable">
+            <button onclick="Game.UI.toggleShop()" class="btn-main text-lg px-8">
+                <span>🛒</span> LOJA
+            </button>
+            <button onclick="Game.reset()" class="bg-white/50 hover:bg-white p-4 rounded-2xl transition-colors">
+                🔄
+            </button>
+        </div>
+    </div>
+
+    <!-- Loja -->
+    <div id="shop" class="ui-layer hidden bg-black/40 flex items-center justify-center p-6 z-50">
+        <div class="glass w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col interactable">
+            <div class="p-8 border-b flex justify-between items-center bg-white/50">
+                <div>
+                    <h2 class="text-4xl font-black text-gray-900">UPGRADES</h2>
+                    <p class="text-gray-500 font-bold uppercase tracking-tighter">Prepare sua tropa de elite felina</p>
+                </div>
+                <button onclick="Game.UI.toggleShop()" class="text-4xl font-light hover:text-orange-500 transition-colors">✕</button>
+            </div>
+            <div class="p-8 overflow-y-auto shop-grid" id="shop-items"></div>
+        </div>
+    </div>
+
+    <!-- Game Over -->
+    <div id="game-over" class="ui-layer hidden bg-black/60 flex items-center justify-center interactable z-50">
+        <div class="glass p-12 text-center flex flex-col items-center gap-6 max-w-md w-full mx-4">
+            <span class="text-7xl">💤</span>
+            <h1 class="text-5xl font-black text-gray-900">A TROPA CANSOU!</h1>
+            <div class="w-full grid grid-cols-2 gap-4 py-4">
+                <div class="bg-gray-100 p-4 rounded-2xl">
+                    <p class="text-xs font-bold text-gray-500 uppercase">Distância Total</p>
+                    <p class="text-2xl font-black text-blue-600"><span id="final-dist">0</span>m</p>
+                </div>
+                <div class="bg-gray-100 p-4 rounded-2xl">
+                    <p class="text-xs font-bold text-gray-500 uppercase">CatCoins Coletadas</p>
+                    <p class="text-2xl font-black text-orange-500">+<span id="final-coins">0</span></p>
+                </div>
+            </div>
+            <button onclick="Game.restart()" class="btn-main w-full text-2xl py-6">JOGAR NOVAMENTE</button>
+        </div>
+    </div>
+
+    <!-- Velocímetro -->
+    <div id="speedometer" class="font-bungee">
+        <span id="speed-val" class="text-3xl">0</span>
+        <span class="text-[10px]">VEL</span>
+    </div>
+
+    <!-- Botão de Habilidade -->
+    <div id="clone-ability" class="ui-layer flex items-end justify-center p-12 hidden">
+        <button onclick="Game.useClone()" class="btn-main interactable bg-purple-600 border-purple-800 px-12 py-6 text-2xl animate-bounce-slow">
+            👯 MULTIPLICAR! (<span id="clone-count">0</span>)
+        </button>
+    </div>
+</div>
+
+<script>
+/**
+ * Motor de Jogo: Catapulta de Gatos Pro - v2.0
+ */
+const Game = {
+    canvas: document.getElementById('canvas'),
+    ctx: document.getElementById('canvas').getContext('2d'),
+    
+    config: {
+        gravity: 0.18, // Gravidade ajustada para o novo zoom
+        friction: 0.994,
+        catEmoji: '🐱',
+        woolEmoji: '🧶',
+        basePower: 0.1,
+        maxDrag: 220,
+        gameScale: 0.75 // FATOR DE ZOOM (Menor = Mais longe)
+    },
+
+    state: {
+        coins: 0,
+        bestDist: 0,
+        upgrades: {
+            strength: { lv: 1, baseCost: 50, name: "Super Estilingue", desc: "Aumenta o limite de força do disparo", icon: "💪" },
+            spawnRate: { lv: 1, baseCost: 100, name: "Infestação de Lã", desc: "Espalha muito mais lã pelo céu", icon: "🧶" },
+            goldMagnet: { lv: 1, baseCost: 150, name: "Imã de CatCoins", desc: "Multiplica ganhos por distância", icon: "💎" },
+            clones: { lv: 0, baseCost: 500, name: "Esquadrão Felino", desc: "Desbloqueia a multiplicação em tempo real", icon: "👯" },
+            aerodynamics: { lv: 1, baseCost: 200, name: "Pelo Liso", desc: "Diminui o arrasto do ar", icon: "🍃" }
+        }
+    },
+
+    session: {
+        active: false,
+        isDragging: false,
+        dragPos: { x: 0, y: 0 },
+        currentClones: 0,
+        distance: 0,
+        maxReachedX: 0,
+        cameraX: 0,
+        shake: 0,
+        cats: [], // Array de gatos ativos (esquadrão)
+        entities: [],
+        particles: []
+    },
+
+    init() {
+        this.load();
+        this.resize();
+        window.addEventListener('resize', () => this.resize());
+        this.setupInputs();
+        this.resetSession();
+        this.UI.renderShop();
+        this.loop();
+    },
+
+    resetSession() {
+        const startY = (this.canvas.height / this.config.gameScale) - 200;
+        this.session.cats = [{
+            x: 200, 
+            y: startY, 
+            vx: 0, 
+            vy: 0, 
+            rotation: 0, 
+            active: true,
+            isOriginal: true
+        }];
+        this.session.active = false;
+        this.session.distance = 0;
+        this.session.maxReachedX = 0;
+        this.session.cameraX = 0;
+        this.session.entities = [];
+    },
+
+    resize() {
+        this.canvas.width = window.innerWidth;
+        this.canvas.height = window.innerHeight;
+    },
+
+    setupInputs() {
+        const getPos = (e) => {
+            const rect = this.canvas.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            return {
+                x: (clientX - rect.left) / this.config.gameScale,
+                y: (clientY - rect.top) / this.config.gameScale
+            };
+        };
+
+        const handleStart = (e) => {
+            if (this.session.active || document.getElementById('shop').classList.contains('active')) return;
+            this.session.isDragging = true;
+            this.session.dragPos = getPos(e);
+        };
+
+        const handleMove = (e) => {
+            if (this.session.isDragging) this.session.dragPos = getPos(e);
+        };
+
+        const handleEnd = () => {
+            if (this.session.isDragging) {
+                this.launch();
+                this.session.isDragging = false;
+            }
+        };
+
+        this.canvas.addEventListener('mousedown', handleStart);
+        window.addEventListener('mousemove', handleMove);
+        window.addEventListener('mouseup', handleEnd);
+        this.canvas.addEventListener('touchstart', handleStart);
+        window.addEventListener('touchmove', handleMove);
+        window.addEventListener('touchend', handleEnd);
+    },
+
+    save() {
+        localStorage.setItem('cat_pro_v2_save', JSON.stringify(this.state));
+    },
+
+    load() {
+        const saved = localStorage.getItem('cat_pro_v2_save');
+        if (saved) Object.assign(this.state, JSON.parse(saved));
+        this.UI.update();
+    },
+
+    reset() {
+        if(confirm("Deseja deletar seu progresso e CatCoins?")) {
+            localStorage.removeItem('cat_pro_v2_save');
+            location.reload();
+        }
+    },
+
+    launch() {
+        const original = this.session.cats[0];
+        const dx = original.x - (this.session.dragPos.x);
+        const dy = original.y - this.session.dragPos.y;
+        
+        const dist = Math.min(Math.sqrt(dx*dx + dy*dy), this.config.maxDrag);
+        const angle = Math.atan2(dy, dx);
+        
+        const powerMult = 1 + (this.state.upgrades.strength.lv * 0.15);
+        const force = dist * this.config.basePower * powerMult;
+
+        if (force > 4) {
+            original.vx = Math.cos(angle) * force;
+            original.vy = Math.sin(angle) * force;
+            this.session.active = true;
+            this.session.currentClones = this.state.upgrades.clones.lv;
+            if (this.session.currentClones > 0) {
+                document.getElementById('clone-ability').classList.remove('hidden');
+                document.getElementById('clone-count').innerText = this.session.currentClones;
+            }
+            this.session.shake = 15;
+            this.spawnParticles(original.x, original.y, '#FFF', 20);
+        }
+    },
+
+    useClone() {
+        if (!this.session.active || this.session.currentClones <= 0) return;
+        
+        this.session.currentClones--;
+        document.getElementById('clone-count').innerText = this.session.currentClones;
+        
+        const currentActiveCats = this.session.cats.filter(c => c.active);
+        
+        // Multiplicar cada gato ativo
+        currentActiveCats.forEach(cat => {
+            const newCat = {
+                x: cat.x,
+                y: cat.y,
+                vx: cat.vx * 1.2,
+                vy: cat.vy - (Math.random() * 5 + 5),
+                rotation: cat.rotation,
+                active: true,
+                isOriginal: false
+            };
+            this.session.cats.push(newCat);
+            this.spawnParticles(cat.x, cat.y, '#A855F7', 15);
+        });
+
+        this.session.shake = 20;
+    },
+
+    spawnParticles(x, y, color, count = 10) {
+        for(let i=0; i<count; i++) {
+            this.session.particles.push({
+                x, y,
+                vx: (Math.random() - 0.5) * 15,
+                vy: (Math.random() - 0.5) * 15,
+                size: Math.random() * 6 + 2,
+                color,
+                life: 1.0
+            });
+        }
+    },
+
+    update() {
+        if (this.session.shake > 0) this.session.shake *= 0.85;
+
+        if (this.session.active) {
+            const up = this.state.upgrades;
+            const airResist = 0.994 + (up.aerodynamics.lv * 0.0008);
+            
+            let anyCatActive = false;
+            let leaderX = -Infinity;
+
+            this.session.cats.forEach(cat => {
+                if (!cat.active) return;
+                
+                anyCatActive = true;
+                
+                // Física individual
+                cat.vx *= airResist;
+                cat.vy += this.config.gravity;
+                cat.x += cat.vx;
+                cat.y += cat.vy;
+                cat.rotation = Math.atan2(cat.vy, cat.vx + 0.1);
+
+                // Colisão individual com chão
+                const groundY = (this.canvas.height / this.config.gameScale) - 100;
+                if (cat.y > groundY) {
+                    cat.y = groundY;
+                    cat.vx *= 0.8;
+                    cat.vy *= -0.35;
+                    if (Math.abs(cat.vx) < 0.8) cat.active = false;
+                }
+
+                // Liderança para câmera
+                if (cat.x > leaderX) leaderX = cat.x;
+
+                // Coleta de itens
+                this.session.entities.forEach(en => {
+                    if (!en.collected) {
+                        const dist = Math.hypot(cat.x - en.x, cat.y - en.y);
+                        if (dist < 70) {
+                            en.collected = true;
+                            cat.vx += 15;
+                            cat.vy = -8;
+                            this.session.shake = 10;
+                            this.spawnParticles(en.x, en.y, '#F472B6', 15);
+                            this.state.coins += 15 * up.goldMagnet.lv;
+                        }
+                    }
+                });
+            });
+
+            // Atualiza distância e CatCoins
+            if (leaderX > this.session.maxReachedX) {
+                const diff = (leaderX - this.session.maxReachedX) / 50;
+                this.state.coins += diff * up.goldMagnet.lv * 0.5;
+                this.session.maxReachedX = leaderX;
+                this.session.distance = (this.session.maxReachedX - 200) / 50;
+            }
+
+            // Câmera segue o líder
+            this.session.cameraX = leaderX - 300;
+
+            // Gerar Lãs
+            if (Math.random() < 0.012 * (1 + up.spawnRate.lv * 0.25)) {
+                this.session.entities.push({
+                    x: this.session.cameraX + (this.canvas.width / this.config.gameScale) + 100,
+                    y: 100 + Math.random() * ((this.canvas.height / this.config.gameScale) - 400),
+                    collected: false
+                });
+            }
+
+            // Game over se todos pararem
+            if (!anyCatActive) this.gameOver();
+
+            // Limpeza
+            this.session.entities = this.session.entities.filter(en => en.x > this.session.cameraX - 200);
+        }
+
+        this.session.particles.forEach((pa, i) => {
+            pa.x += pa.vx; pa.y += pa.vy;
+            pa.life -= 0.025;
+            if (pa.life <= 0) this.session.particles.splice(i, 1);
+        });
+
+        this.UI.update();
+    },
+
+    draw() {
+        const { ctx, canvas, session, config } = this;
+        
+        ctx.save();
+        ctx.scale(config.gameScale, config.gameScale);
+        
+        const offX = -session.cameraX + (Math.random() - 0.5) * session.shake;
+        const offY = (Math.random() - 0.5) * session.shake;
+
+        ctx.clearRect(0, 0, canvas.width / config.gameScale, canvas.height / config.gameScale);
+
+        // Chão (Grama Profissional)
+        const worldH = canvas.height / config.gameScale;
+        const worldW = canvas.width / config.gameScale;
+        
+        ctx.fillStyle = '#2CB67D';
+        ctx.fillRect(session.cameraX, worldH - 100, worldW, 100);
+        
+        // Padrão de detalhes no chão
+        ctx.fillStyle = '#249E6B';
+        for(let i = -5; i < 15; i++) {
+            let gx = (Math.floor(session.cameraX / 300) * 300) + (i * 300);
+            ctx.fillRect(gx + offX, worldH - 100, 4, 30);
+        }
+
+        // Estilingue
+        if (!session.active) {
+            const sx = 200, sy = worldH - 180;
+            ctx.strokeStyle = '#4B2C20';
+            ctx.lineWidth = 10;
+            ctx.beginPath();
+            ctx.moveTo(sx + offX, sy + 80 + offY);
+            ctx.lineTo(sx + offX, sy + offY);
+            ctx.stroke();
+
+            if (session.isDragging) {
+                const px = session.dragPos.x;
+                const py = session.dragPos.y;
+                
+                // Elástico com física visual
+                ctx.strokeStyle = '#FFBD9B';
+                ctx.lineWidth = 5;
+                ctx.beginPath();
+                ctx.moveTo(sx - 20 + offX, sy + offY); ctx.lineTo(px + offX, py + offY);
+                ctx.moveTo(sx + 20 + offX, sy + offY); ctx.lineTo(px + offX, py + offY);
+                ctx.stroke();
+            }
+        }
+
+        // Lãs
+        session.entities.forEach(en => {
+            if (!en.collected) {
+                ctx.font = '60px Arial';
+                ctx.fillText(config.woolEmoji, en.x + offX - 30, en.y + offY + 30);
+            }
+        });
+
+        // Tropa de Gatos
+        session.cats.forEach(cat => {
+            if (!cat.active && session.active) ctx.globalAlpha = 0.5;
+            ctx.save();
+            ctx.translate(cat.x + offX, cat.y + offY);
+            ctx.rotate(cat.rotation);
+            ctx.font = cat.isOriginal ? '90px Arial' : '75px Arial';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(config.catEmoji, 0, 0);
+            ctx.restore();
+            ctx.globalAlpha = 1;
+        });
+
+        // Partículas
+        session.particles.forEach(pa => {
+            ctx.globalAlpha = pa.life;
+            ctx.fillStyle = pa.color;
+            ctx.beginPath();
+            ctx.arc(pa.x + offX, pa.y + offY, pa.size, 0, Math.PI*2);
+            ctx.fill();
+        });
+        
+        ctx.restore();
+    },
+
+    loop() {
+        this.update();
+        this.draw();
+        requestAnimationFrame(() => this.loop());
+    },
+
+    gameOver() {
+        this.session.active = false;
+        document.getElementById('game-over').classList.remove('hidden');
+        document.getElementById('final-dist').innerText = Math.floor(this.session.distance);
+        document.getElementById('final-coins').innerText = Math.floor(this.session.distance * 0.7);
+        document.getElementById('clone-ability').classList.add('hidden');
+        
+        if (this.session.distance > this.state.bestDist) {
+            this.state.bestDist = this.session.distance;
+        }
+        this.save();
+    },
+
+    restart() {
+        document.getElementById('game-over').classList.add('hidden');
+        this.resetSession();
+    },
+
+    UI: {
+        update() {
+            document.getElementById('cat-coins').innerText = Math.floor(Game.state.coins);
+            document.getElementById('dist').innerText = Math.floor(Game.session.distance) + 'm';
+            document.getElementById('best-dist').innerText = Math.floor(Game.state.bestDist);
+            
+            // Velocidade média dos gatos ativos
+            const activeCats = Game.session.cats.filter(c => c.active);
+            const avgSpeed = activeCats.length > 0 
+                ? activeCats.reduce((acc, c) => acc + Math.abs(c.vx), 0) / activeCats.length 
+                : 0;
+            
+            document.getElementById('speed-val').innerText = Math.floor(avgSpeed * 8);
+            
+            const progress = Math.min(100, (Game.session.distance / (Game.state.bestDist || 1)) * 100);
+            document.getElementById('record-progress').style.width = progress + '%';
+        },
+
+        toggleShop() {
+            const el = document.getElementById('shop');
+            el.classList.toggle('hidden');
+            el.classList.toggle('active');
+            if (!el.classList.contains('hidden')) this.renderShop();
+        },
+
+        renderShop() {
+            const container = document.getElementById('shop-items');
+            container.innerHTML = '';
+            
+            Object.entries(Game.state.upgrades).forEach(([id, data]) => {
+                const cost = Math.floor(data.baseCost * Math.pow(1.6, data.lv));
+                const card = document.createElement('div');
+                card.className = 'item-card flex flex-col justify-between interactable';
+                card.innerHTML = `
+                    <div class="flex gap-4">
+                        <div class="text-4xl bg-orange-50 w-16 h-16 flex items-center justify-center rounded-2xl">${data.icon}</div>
+                        <div>
+                            <h3 class="font-black text-lg uppercase leading-tight">${data.name}</h3>
+                            <p class="text-xs text-gray-400 font-bold">NÍVEL ${data.lv}</p>
+                        </div>
+                    </div>
+                    <p class="text-sm text-gray-600 my-4">${data.desc}</p>
+                    <button onclick="Game.UI.buy('${id}')" ${Game.state.coins < cost ? 'disabled' : ''} class="btn-main w-full">
+                        💰 ${cost}
+                    </button>
+                `;
+                container.appendChild(card);
+            });
+        },
+
+        buy(id) {
+            const data = Game.state.upgrades[id];
+            const cost = Math.floor(data.baseCost * Math.pow(1.6, data.lv));
+            
+            if (Game.state.coins >= cost) {
+                Game.state.coins -= cost;
+                data.lv++;
+                this.renderShop();
+                this.update();
+                Game.save();
+            }
+        }
+    }
+};
+
+window.onload = () => Game.init();
+</script>
+
+</body>
+</html>
